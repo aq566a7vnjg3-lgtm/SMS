@@ -64,27 +64,6 @@
       line-height: 1.15;
     }
 
-    .privacy {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      min-height: 36px;
-      padding: 7px 11px;
-      border: 1px solid var(--ok-line);
-      border-radius: 8px;
-      background: var(--ok-bg);
-      color: #20603a;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-
-    .dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: #248a47;
-    }
-
     main {
       display: grid;
       grid-template-columns: minmax(0, 1.1fr) minmax(330px, .9fr);
@@ -128,6 +107,8 @@
     }
 
     input[type="tel"],
+    input[type="text"],
+    input[type="url"],
     textarea,
     select {
       width: 100%;
@@ -139,11 +120,21 @@
       transition: border-color .15s, box-shadow .15s;
     }
 
-    input[type="tel"] {
+    input[type="tel"],
+    input[type="text"],
+    input[type="url"] {
       min-height: 54px;
       padding: 10px 14px;
-      font-size: 24px;
       font-weight: 700;
+    }
+
+    input[type="tel"] {
+      font-size: 24px;
+    }
+
+    input[type="text"],
+    input[type="url"] {
+      font-size: 16px;
     }
 
     textarea {
@@ -316,29 +307,6 @@
       line-height: 1.55;
     }
 
-    .check-list {
-      margin: 10px 0 0;
-      padding-left: 18px;
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.6;
-    }
-
-    .fixed-settings {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin: 8px 0 16px;
-      color: var(--muted);
-      font-size: 12px;
-    }
-
-    .fixed-settings span {
-      padding: 5px 8px;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: #f8fafc;
-    }
 
     .modal {
       position: fixed;
@@ -423,7 +391,6 @@
         <h1>SMS QRコード作成</h1>
         <div class="assist">PCで入力して、社内Androidスマホのカメラで読み取ります。</div>
       </div>
-      <div class="privacy"><span class="dot" aria-hidden="true"></span>外部通信なし</div>
     </header>
 
     <main>
@@ -432,6 +399,17 @@
           <label for="phone">電話番号</label>
           <input id="phone" type="tel" inputmode="tel" autocomplete="off" placeholder="090-1234-5678" required>
           <div class="assist">全角数字、ハイフン、空白は生成時に整えます。</div>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label for="storeName">店舗名</label>
+            <input id="storeName" type="text" value="HondaCars奈良中央中和幹線橿原店">
+          </div>
+          <div class="field">
+            <label for="storeTel">店舗電話番号</label>
+            <input id="storeTel" type="text" value="0744-47-3888">
+          </div>
         </div>
 
         <div class="field">
@@ -444,6 +422,7 @@
             <option value="slots-filling">車検予約枠のご案内</option>
             <option value="reply-number">車検意向の番号返信</option>
             <option value="inspection-detail">車検時期の詳細案内</option>
+            <option value="custom">オリジナル</option>
           </select>
         </div>
 
@@ -458,16 +437,11 @@
           </div>
         </div>
 
-        <div class="fixed-settings" aria-label="固定設定">
-          <span>Galaxy向け設定で固定</span>
-          <span>改行はスペース化</span>
-          <span>長文優先</span>
-        </div>
-
         <div id="status" class="status warn">電話番号と本文を入力してください。</div>
 
         <div class="button-row">
           <button id="makeButton" type="button">QRコードを作成</button>
+          <button id="saveCustomButton" class="secondary" type="button">オリジナル保存</button>
           <button id="clearButton" class="secondary" type="button">入力をクリア</button>
         </div>
       </section>
@@ -489,12 +463,6 @@
           <div id="uriOutput" class="uri-output" aria-live="polite"></div>
         </div>
 
-        <div class="note">生成処理はこのブラウザ内だけで完結します。入力内容の保存、送信、アクセス解析はありません。</div>
-        <ul class="check-list">
-          <li>Galaxy A22 5Gの+メッセージで成功した形式に固定しています。</li>
-          <li>入力欄では改行しても、QRに入れる時だけスペースへ置換します。</li>
-          <li>スマホ側では本文を編集せず、そのまま送信する運用を想定しています。</li>
-        </ul>
       </section>
     </main>
   </div>
@@ -516,6 +484,8 @@
       qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
 
       var phoneInput = document.getElementById("phone");
+      var storeNameInput = document.getElementById("storeName");
+      var storeTelInput = document.getElementById("storeTel");
       var templateSelect = document.getElementById("templateSelect");
       var messageInput = document.getElementById("message");
       var charCount = document.getElementById("charCount");
@@ -527,6 +497,7 @@
       var qrInfo = document.getElementById("qrInfo");
       var uriOutput = document.getElementById("uriOutput");
       var makeButton = document.getElementById("makeButton");
+      var saveCustomButton = document.getElementById("saveCustomButton");
       var clearButton = document.getElementById("clearButton");
       var copyButton = document.getElementById("copyButton");
       var zoomButton = document.getElementById("zoomButton");
@@ -535,14 +506,49 @@
       var closeZoomButton = document.getElementById("closeZoomButton");
       var lastUri = "";
       var lastSvg = "";
+      var settingsKey = "smsQrStoreSettings";
+      var customTemplateKey = "smsQrCustomTemplate";
+      var reservationUrl = "https://www.hondanet-kinki.jp/maintenance/reservation.html";
       var templates = {
-        inspection: "【HondaCars奈良中央中和幹線橿原店】\n\n〇〇様\n\nいつもご利用ありがとうございます。\n\nお車の車検時期が近づいてまいりました。\n\nお見積り・ご相談は無料です。\n\n☎ TEL：0744-47-3888\n\nオンライン予約はこちら\n\nhttps://www.hondanet-kinki.jp/maintenance/reservation.html\n\n何卒よろしくお願いいたします。",
-        "missed-call": "【HondaCars奈良中央中和幹線橿原店】\n\n〇〇様\n\n本日、お車の車検のご案内でお電話いたしました。\n\nご都合のよろしい時にご連絡ください。\n\n☎ TEL：0744-47-3888\n\nオンライン予約はこちら\n\nhttps://www.hondanet-kinki.jp/maintenance/reservation.html\n\n何卒よろしくお願いいたします。",
-        "early-reservation": "【HondaCars奈良中央中和幹線橿原店】\n\n〇〇様\n\nお車の車検時期が近づいております。\n\nお早めのご予約で、ご希望の日程をご案内しやすくなります。\n\n☎ TEL：0744-47-3888\n\nオンライン予約はこちら\nhttps://www.hondanet-kinki.jp/maintenance/reservation.html\n\n何卒よろしくお願いいたします。",
-        "slots-filling": "【HondaCars奈良中央中和幹線橿原店】\n\n〇〇様\n\n車検予約枠が埋まり始めております。\n\nお早めのご予約をおすすめいたします。\n\n☎ TEL：0744-47-3888\n\nオンライン予約はこちら\nhttps://www.hondanet-kinki.jp/maintenance/reservation.html\n\n何卒よろしくお願いいたします。",
-        "reply-number": "【HondaCars奈良中央中和幹線橿原店】\n\n〇〇様\n\n車検についてお伺いします。\n\n① 当店で予約予定\n\n② 検討中\n\n③ 乗り換え予定\n\n④ 手放し済み\n\n番号のみご返信いただけますと幸いです。\n\n☎ TEL：0744-47-3888\n\nオンライン予約はこちら\nhttps://www.hondanet-kinki.jp/maintenance/reservation.html\n\n何卒よろしくお願いいたします。",
-        "inspection-detail": "【HondaCars奈良中央中和幹線橿原店】\n\n〇〇様\n\nいつもご利用ありがとうございます。\n\nお車の車検時期が近づいてまいりました。\n\nお見積り・ご相談は無料です。\n\nご希望日がお決まりでしたら、お電話でもご予約を承っております。\n\nお気軽にお問い合わせください。\n\n☎ TEL：0744-47-3888\n\nオンライン予約はこちら\n\nhttps://www.hondanet-kinki.jp/maintenance/reservation.html\n\n何卒よろしくお願いいたします。"
+        inspection: "【{storeName}】\n\n〇〇様\n\nいつもご利用ありがとうございます。\n\nお車の車検時期が近づいてまいりました。\n\nお見積り・ご相談は無料です。\n\n☎ TEL：{storeTel}\n\nオンライン予約はこちら\n\n{reservationUrl}\n\n何卒よろしくお願いいたします。",
+        "missed-call": "【{storeName}】\n\n〇〇様\n\n本日、お車の車検のご案内でお電話いたしました。\n\nご都合のよろしい時にご連絡ください。\n\n☎ TEL：{storeTel}\n\nオンライン予約はこちら\n\n{reservationUrl}\n\n何卒よろしくお願いいたします。",
+        "early-reservation": "【{storeName}】\n\n〇〇様\n\nお車の車検時期が近づいております。\n\nお早めのご予約で、ご希望の日程をご案内しやすくなります。\n\n☎ TEL：{storeTel}\n\nオンライン予約はこちら\n{reservationUrl}\n\n何卒よろしくお願いいたします。",
+        "slots-filling": "【{storeName}】\n\n〇〇様\n\n車検予約枠が埋まり始めております。\n\nお早めのご予約をおすすめいたします。\n\n☎ TEL：{storeTel}\n\nオンライン予約はこちら\n{reservationUrl}\n\n何卒よろしくお願いいたします。",
+        "reply-number": "【{storeName}】\n\n〇〇様\n\n車検についてお伺いします。\n\n① 当店で予約予定\n\n② 検討中\n\n③ 乗り換え予定\n\n④ 手放し済み\n\n番号のみご返信いただけますと幸いです。\n\n☎ TEL：{storeTel}\n\nオンライン予約はこちら\n{reservationUrl}\n\n何卒よろしくお願いいたします。",
+        "inspection-detail": "【{storeName}】\n\n〇〇様\n\nいつもご利用ありがとうございます。\n\nお車の車検時期が近づいてまいりました。\n\nお見積り・ご相談は無料です。\n\nご希望日がお決まりでしたら、お電話でもご予約を承っております。\n\nお気軽にお問い合わせください。\n\n☎ TEL：{storeTel}\n\nオンライン予約はこちら\n\n{reservationUrl}\n\n何卒よろしくお願いいたします。"
       };
+
+      function loadStoreSettings() {
+        try {
+          var stored = JSON.parse(localStorage.getItem(settingsKey) || "{}");
+          if (stored.storeName) {
+            storeNameInput.value = stored.storeName;
+          }
+          if (stored.storeTel) {
+            storeTelInput.value = stored.storeTel;
+          }
+        } catch (error) {
+          // Ignore invalid local settings.
+        }
+      }
+
+      function saveStoreSettings() {
+        try {
+          localStorage.setItem(settingsKey, JSON.stringify({
+            storeName: storeNameInput.value.trim(),
+            storeTel: storeTelInput.value.trim()
+          }));
+        } catch (error) {
+          // Local storage may be disabled.
+        }
+      }
+
+      function renderTemplate(template) {
+        return template
+          .replaceAll("{storeName}", storeNameInput.value.trim() || "HondaCars奈良中央中和幹線橿原店")
+          .replaceAll("{storeTel}", storeTelInput.value.trim() || "0744-47-3888")
+          .replaceAll("{reservationUrl}", reservationUrl);
+      }
 
       function normalizePhone(value) {
         return value
@@ -585,6 +591,10 @@
         return normalized.replace(/\s*\n+\s*/g, " ");
       }
 
+      function getQrMessage(message) {
+        return normalizeNewlines(message);
+      }
+
       function validate(phone, message) {
         if (!phone && needsMessage() && !message.trim()) {
           return { ok: false, text: "電話番号と本文を入力してください。" };
@@ -614,7 +624,7 @@
       function updateInfo() {
         var phone = normalizePhone(phoneInput.value);
         var message = messageInput.value;
-        var qrMessage = normalizeNewlines(message);
+        var qrMessage = getQrMessage(message);
         var chars = countChars(message);
         var bytes = countBytes(message);
         var parts = estimateSmsParts(message);
@@ -627,7 +637,7 @@
         setStatus(result.ok ? "ok" : "warn", result.text);
 
         if (result.ok && parts >= 4) {
-          setStatus("warn", "本文が長めです。読めない時は「長文優先」と「QRを拡大」を使うか、本文を短くしてください。");
+          setStatus("warn", "本文が長めです。読めない時は「QRを拡大」を使うか、本文を短くしてください。");
         }
 
         if (lastUri) {
@@ -638,7 +648,7 @@
       function renderQr() {
         var phone = normalizePhone(phoneInput.value);
         var message = messageInput.value;
-        var qrMessage = normalizeNewlines(message);
+        var qrMessage = getQrMessage(message);
         var result = validate(phone, message);
 
         if (!result.ok) {
@@ -672,7 +682,7 @@
             setStatus("ok", "QRコードを作成しました。スマホのカメラで読み取ってください。");
           }
         } catch (error) {
-          setStatus("bad", "本文が長すぎてQRコードに入りません。本文を短くするか、誤り訂正を「長文優先」にしてください。");
+          setStatus("bad", "本文が長すぎてQRコードに入りません。本文を短くしてください。");
         }
       }
 
@@ -702,11 +712,29 @@
         });
       }
 
+      function saveCustomTemplate() {
+        if (!messageInput.value.trim()) {
+          setStatus("warn", "保存する本文を入力してください。");
+          return;
+        }
+        try {
+          localStorage.setItem(customTemplateKey, messageInput.value);
+          templateSelect.value = "custom";
+          setStatus("ok", "オリジナルテンプレートをこの端末に保存しました。");
+        } catch (error) {
+          setStatus("bad", "端末内に保存できませんでした。ブラウザの保存設定を確認してください。");
+        }
+      }
+
       function applyTemplate() {
         if (!templateSelect.value) {
           return;
         }
-        messageInput.value = templates[templateSelect.value] || "";
+        if (templateSelect.value === "custom") {
+          messageInput.value = localStorage.getItem(customTemplateKey) || "";
+        } else {
+          messageInput.value = renderTemplate(templates[templateSelect.value] || "");
+        }
         updateInfo();
         if (normalizePhone(phoneInput.value)) {
           renderQr();
@@ -730,7 +758,20 @@
       phoneInput.addEventListener("input", updateInfo);
       templateSelect.addEventListener("change", applyTemplate);
       messageInput.addEventListener("input", updateInfo);
+      storeNameInput.addEventListener("input", function () {
+        saveStoreSettings();
+        if (templateSelect.value && templateSelect.value !== "custom") {
+          applyTemplate();
+        }
+      });
+      storeTelInput.addEventListener("input", function () {
+        saveStoreSettings();
+        if (templateSelect.value && templateSelect.value !== "custom") {
+          applyTemplate();
+        }
+      });
       makeButton.addEventListener("click", renderQr);
+      saveCustomButton.addEventListener("click", saveCustomTemplate);
       clearButton.addEventListener("click", clearAll);
       copyButton.addEventListener("click", copyUri);
       zoomButton.addEventListener("click", openZoom);
@@ -751,6 +792,7 @@
         }
       });
 
+      loadStoreSettings();
       updateInfo();
     }());
   </script>
